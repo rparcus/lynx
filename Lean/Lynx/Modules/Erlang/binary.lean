@@ -163,8 +163,8 @@ def «last/1» (subject : Term) : Except Exception Term :=
     | none => badarg
   | none => badarg
 
-/-- `copy/2` raises `system_limit` once the result would not fit in a 64-bit
-count of bits: from `(2^64 - 1) / bits` copies of a `bits`-bit subject on. -/
+/-- The count from which `copy/2` raises `system_limit`: the result's size in
+bits must stay below `2^64 - 1`. A large count reaches it without allocating. -/
 private def copyLimit (size : Nat) : Nat := (2 ^ 64 - 1) / (8 * size)
 
 /-- `count` copies of a binary, concatenated. As in OTP, the count must fit in
@@ -179,8 +179,12 @@ def «copy/2» (subject count : Term) : Except Exception Term :=
     else .ok (binary (List.replicate n.toNat bytes).flatten)
   | _, _ => badarg
 
-/-- A copy of a binary. Lynx terms are values, so the copy equals the subject. -/
-def «copy/1» (subject : Term) : Except Exception Term := «copy/2» subject (.integer 1)
+/-- A copy of a binary. Lynx terms are values, so the copy equals the subject.
+Like binary construction, it does not model the maximum binary size. -/
+def «copy/1» (subject : Term) : Except Exception Term :=
+  match bytes? subject with
+  | some bytes => .ok (binary bytes)
+  | none => badarg
 
 end Erlang.binary
 
@@ -432,26 +436,11 @@ theorem encode_unsigned_bytes (n : Nat) :
   · simp [«encode_unsigned/1», binary_eq, Int.not_lt.mpr (Int.natCast_nonneg n)]
   · simpa [List.foldl_reverse] using value.1
 
-/-- Copying a binary returns the same binary. OTP raises `system_limit` from
-2^60 bytes on, the first size whose bits no longer fit twice in a 64-bit word. -/
-theorem copy_binary (bytes : List UInt8) (small : bytes.length < 2 ^ 60) :
+/-- Copying a binary returns the same binary. -/
+theorem copy_binary (bytes : List UInt8) :
     «copy/1» (.bitstring ⟨bytes.toArray⟩ 0 (Term.Bitstring.valid_aligned _)) =
       .ok (.bitstring ⟨bytes.toArray⟩ 0 (Term.Bitstring.valid_aligned _)) := by
-  unfold «copy/1» «copy/2»
-  rw [bytes?_binary]
-  by_cases empty : bytes = []
-  · subst empty
-    simp [binary_eq]
-  · have fits : ¬copyLimit bytes.length ≤ 1 := by
-      unfold copyLimit
-      have positive : 0 < 8 * bytes.length := by
-        have := List.length_pos_iff.mpr empty
-        omega
-      rw [Nat.not_le, show (1 < (2 ^ 64 - 1) / (8 * bytes.length)) ↔
-          (2 ≤ (2 ^ 64 - 1) / (8 * bytes.length)) from Nat.lt_iff_add_one_le,
-        Nat.le_div_iff_mul_le positive]
-      omega
-    simp [empty, fits, binary_eq]
+  simp [«copy/1», bytes?_binary, binary_eq]
 
 /-- `n` copies of a binary are its bytes repeated `n` times, while the result
 fits. A count of zero or an empty binary always fits. -/
