@@ -163,8 +163,8 @@ def «last/1» (subject : Term) : Except Exception Term :=
     | none => badarg
   | none => badarg
 
-/-- The count from which `copy/2` raises `system_limit`: the result's size in
-bits must stay below `2^64 - 1`. A large count reaches it without allocating. -/
+/-- `copy/2` raises `system_limit` from `(2^64 - 1) / bits` copies of a
+`bits`-bit subject on. A large count reaches it without allocating. -/
 private def copyLimit (size : Nat) : Nat := (2 ^ 64 - 1) / (8 * size)
 
 /-- `count` copies of a binary, concatenated. As in OTP, the count must fit in
